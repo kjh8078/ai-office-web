@@ -23,9 +23,16 @@
   const $ = (id) => document.getElementById(id);
 
   function getToken() { return sessionStorage.getItem(SESSION_KEY) || ""; }
-  function getRelayKey() { return sessionStorage.getItem(RELAY_KEY) || ""; }
-  function setRelayKey(key) { sessionStorage.setItem(RELAY_KEY, key); }
-  function clearRelayKey() { sessionStorage.removeItem(RELAY_KEY); }
+  // 릴레이 키는 탭/브라우저 세션이 바뀌어도 로그인이 유지되도록 localStorage에 보관한다.
+  function getRelayKey() {
+    try { return localStorage.getItem(RELAY_KEY) || ""; } catch (e) { return ""; }
+  }
+  function setRelayKey(key) {
+    try { localStorage.setItem(RELAY_KEY, key); } catch (e) { /* 저장 차단 환경 무시 */ }
+  }
+  function clearRelayKey() {
+    try { localStorage.removeItem(RELAY_KEY); } catch (e) { /* 무시 */ }
+  }
   function setSession(token, email) {
     sessionStorage.setItem(SESSION_KEY, token);
     sessionStorage.setItem(EMAIL_KEY, email || "");
@@ -74,7 +81,7 @@
   function showApp() {
     $("login-screen").classList.add("hidden");
     $("app-shell").classList.remove("hidden");
-    $("user-email").textContent = sessionStorage.getItem(EMAIL_KEY) || "";
+    $("user-email").textContent = sessionStorage.getItem(EMAIL_KEY) || (getRelayKey() ? "릴레이 키 로그인" : "");
     syncModeUI();
     refreshAll();
     startPolling();
