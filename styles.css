@@ -305,14 +305,19 @@ textarea {
 .input-row textarea { flex: 1; }
 
 /* ---------- 사단 메신저 ---------- */
+#tab-messenger.active {
+  height: calc(100vh - 97px);
+  flex: none;
+  min-height: 480px;
+}
 .messenger-feed {
   flex: 1;
+  min-height: 0;
   padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   overflow-y: auto;
-  min-height: 360px;
   background: #f8fafc;
 }
 .msg-day {
