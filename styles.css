@@ -50,6 +50,39 @@ body {
 .login-card h1 { margin: 12px 0 8px; font-size: 24px; }
 .subtitle { margin: 0 0 20px; font-size: 14px; color: var(--muted); line-height: 1.5; }
 .g-signin-wrap { display: flex; justify-content: center; min-height: 44px; }
+.login-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.login-divider::before,
+.login-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.relay-login-form { text-align: left; }
+.relay-login-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+}
+.relay-login-row { display: flex; gap: 8px; align-items: stretch; }
+.relay-key-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 14px;
+  font-family: inherit;
+}
 .login-error { color: #dc2626; font-size: 13px; margin-top: 12px; }
 .hint { font-size: 12px; color: var(--muted); margin-top: 16px; }
 

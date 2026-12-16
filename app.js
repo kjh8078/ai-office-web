@@ -5,6 +5,7 @@
 
   const SESSION_KEY = "ai_office_session_token";
   const EMAIL_KEY = "ai_office_user_email";
+  const RELAY_KEY = "ai_office_relay_key";
   const MODE_KEY = "ai_office_meeting_mode";
   const TURNS_KEY = "ai_office_meeting_turns";
   const HIDDEN_BEFORE_KEY = "ai_office_hidden_before";
@@ -15,6 +16,9 @@
   const $ = (id) => document.getElementById(id);
 
   function getToken() { return sessionStorage.getItem(SESSION_KEY) || ""; }
+  function getRelayKey() { return sessionStorage.getItem(RELAY_KEY) || ""; }
+  function setRelayKey(key) { sessionStorage.setItem(RELAY_KEY, key); }
+  function clearRelayKey() { sessionStorage.removeItem(RELAY_KEY); }
   function setSession(token, email) {
     sessionStorage.setItem(SESSION_KEY, token);
     sessionStorage.setItem(EMAIL_KEY, email || "");
@@ -26,11 +30,13 @@
 
   async function api(path, opts = {}) {
     const token = getToken();
+    const relayKey = getRelayKey();
     const res = await fetch(RELAY_URL + path, {
       ...opts,
       headers: {
         "Content-Type": "application/json",
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(relayKey ? { "X-API-Key": relayKey } : {}),
         ...(opts.headers || {}),
       },
     });
@@ -69,6 +75,9 @@
 
   function logout(msg) {
     clearSession();
+    clearRelayKey();
+    const keyInput = $("relay-key-input");
+    if (keyInput) keyInput.value = "";
     showLogin(msg || "");
   }
 
@@ -312,6 +321,10 @@
   $("btn-send-room").addEventListener("click", sendRoom);
   $("btn-refresh").addEventListener("click", refreshAll);
   $("btn-logout").addEventListener("click", () => logout(""));
+  $("relay-login-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    loginWithRelayKey();
+  });
   $("btn-room-clear").addEventListener("click", () => {
     sessionStorage.setItem(HIDDEN_BEFORE_KEY, new Date().toISOString());
     loadRoomFeed();
@@ -320,6 +333,39 @@
     sessionStorage.removeItem(HIDDEN_BEFORE_KEY);
     loadRoomFeed();
   });
+
+  async function loginWithRelayKey() {
+    const input = $("relay-key-input");
+    const key = input.value.trim();
+    if (!key) {
+      showLogin("릴레이 키를 입력해 주세요.");
+      return;
+    }
+    $("btn-relay-login").disabled = true;
+    try {
+      const res = await fetch(RELAY_URL + "/api/messenger/messages?limit=1", {
+        method: "GET",
+        headers: { "X-API-Key": key },
+      });
+      if (!res.ok) {
+        clearRelayKey();
+        input.value = "";
+        showLogin(res.status === 401 || res.status === 403 ? "릴레이 키가 올바르지 않습니다." : `릴레이 키 확인에 실패했습니다. (HTTP ${res.status})`);
+        return;
+      }
+      sessionStorage.removeItem(SESSION_KEY);
+      setRelayKey(key);
+      sessionStorage.setItem(EMAIL_KEY, "릴레이 키 로그인");
+      input.value = "";
+      showApp();
+    } catch (e) {
+      clearRelayKey();
+      input.value = "";
+      showLogin("릴레이 키 확인 중 오류가 발생했습니다.");
+    } finally {
+      $("btn-relay-login").disabled = false;
+    }
+  }
 
   window.handleGoogleCredential = async function (response) {
     try {
@@ -330,6 +376,7 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "로그인 실패");
+      clearRelayKey();
       setSession(data.token, data.email);
       showApp();
     } catch (e) {
@@ -353,7 +400,7 @@
       $("login-error").classList.remove("hidden");
     }
 
-    if (getToken()) {
+    if (getToken() || getRelayKey()) {
       showApp();
     } else {
       showLogin("");
