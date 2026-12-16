@@ -9,9 +9,16 @@
   const MODE_KEY = "ai_office_meeting_mode";
   const TURNS_KEY = "ai_office_meeting_turns";
   const HIDDEN_BEFORE_KEY = "ai_office_hidden_before";
+  const MSG_SENDER_KEY = "ai_office_messenger_sender";
+  const MSG_MENTION_KEY = "ai_office_messenger_mention";
+  const MSG_LIMIT = 60;
 
   let directiveTimer = null;
   let roomTimer = null;
+  let messengerTimer = null;
+
+  let messengerSeenIds = new Set();
+  let messengerHydrated = false;
 
   const $ = (id) => document.getElementById(id);
 
@@ -85,13 +92,19 @@
     stopPolling();
     directiveTimer = setInterval(loadDirectives, 25000);
     roomTimer = setInterval(loadRoomFeed, 28000);
+    messengerTimer = setInterval(() => {
+      const panel = $("tab-messenger");
+      if (panel && panel.classList.contains("active")) loadMessenger();
+    }, 20000);
   }
 
   function stopPolling() {
     if (directiveTimer) clearInterval(directiveTimer);
     if (roomTimer) clearInterval(roomTimer);
+    if (messengerTimer) clearInterval(messengerTimer);
     directiveTimer = null;
     roomTimer = null;
+    messengerTimer = null;
   }
 
   function stripMeetingPrefix(text) {
@@ -223,9 +236,185 @@
     }
   }
 
+  /* ---------- 📡 사단 메신저 ---------- */
+
+  const MSG_AVATARS = {
+    "버드": { emoji: "🐦", cls: "bird" },
+    "정호": { emoji: "👑", cls: "owner" },
+    "주원": { emoji: "🙂", cls: "user" },
+    "쭤니": { emoji: "🌀", cls: "zzuoni" },
+    "자두": { emoji: "🍑", cls: "pickle" },
+    "뮤즈": { emoji: "🎨", cls: "muse" },
+    "와뮤": { emoji: "🌙", cls: "wamu" },
+    "키링": { emoji: "🔑", cls: "keyring" },
+  };
+
+  function senderStyle(name) {
+    const key = String(name || "").trim();
+    if (MSG_AVATARS[key]) return MSG_AVATARS[key];
+    if (key === "피클") return MSG_AVATARS["자두"];
+    if (key === "메타 뮤즈" || key === "메타뮤즈") return MSG_AVATARS["뮤즈"];
+    return { emoji: "💬", cls: "" };
+  }
+
+  function fmtDay(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return d.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+  }
+
+  function getMsgSender() {
+    const el = $("messenger-sender");
+    return (el && el.value) || sessionStorage.getItem(MSG_SENDER_KEY) || "버드";
+  }
+
+  function getMsgMention() {
+    const el = $("messenger-mention");
+    return (el && el.value) || sessionStorage.getItem(MSG_MENTION_KEY) || "전체";
+  }
+
+  function renderMessenger(msgs) {
+    const feed = $("messenger-feed");
+    if (!feed) return;
+    feed.innerHTML = "";
+
+    if (!msgs.length) {
+      const empty = document.createElement("p");
+      empty.className = "messenger-empty";
+      empty.textContent = "아직 사단 메신저에 남은 메시지가 없습니다.";
+      feed.appendChild(empty);
+      return;
+    }
+
+    let lastDay = "";
+    for (const m of msgs) {
+      const day = fmtDay(m.created_at);
+      if (day && day !== lastDay) {
+        const dEl = document.createElement("div");
+        dEl.className = "msg-day";
+        dEl.textContent = day;
+        feed.appendChild(dEl);
+        lastDay = day;
+      }
+
+      const style = senderStyle(m.sender);
+      const card = document.createElement("div");
+      card.className = "msg-card";
+      card.dataset.id = m.id || "";
+
+      const avatar = document.createElement("span");
+      avatar.className = `msg-avatar ${style.cls}`.trim();
+      avatar.textContent = style.emoji;
+
+      const body = document.createElement("div");
+      body.className = "msg-body";
+
+      const head = document.createElement("div");
+      head.className = "msg-head";
+      const senderEl = document.createElement("span");
+      senderEl.className = "msg-sender";
+      senderEl.textContent = m.sender || "(이름 없음)";
+      head.appendChild(senderEl);
+
+      if (m.mention) {
+        const chip = document.createElement("span");
+        chip.className = m.mention === "전체" ? "msg-mention all" : "msg-mention";
+        chip.textContent = `@${m.mention}`;
+        head.appendChild(chip);
+      }
+
+      const timeEl = document.createElement("span");
+      timeEl.className = "msg-time";
+      timeEl.textContent = fmtTime(m.created_at);
+      head.appendChild(timeEl);
+
+      const textEl = document.createElement("div");
+      textEl.className = "msg-text";
+      textEl.textContent = m.text || "";
+
+      body.appendChild(head);
+      if (m.reply_to) {
+        const rp = document.createElement("span");
+        rp.className = "msg-reply";
+        rp.textContent = "↩ 이전 메시지에 답장";
+        body.appendChild(rp);
+      }
+      body.appendChild(textEl);
+
+      card.appendChild(avatar);
+      card.appendChild(body);
+      feed.appendChild(card);
+    }
+  }
+
+  async function loadMessenger(forceScroll) {
+    const feed = $("messenger-feed");
+    if (!feed) return;
+    const atBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 48;
+
+    try {
+      const data = await api(`/api/messenger/messages?limit=${MSG_LIMIT}`);
+      const all = Array.isArray(data) ? data : (data.messages || []);
+      const msgs = all.slice(-MSG_LIMIT);
+
+      let newCount = 0;
+      if (messengerHydrated) {
+        for (const m of msgs) if (!messengerSeenIds.has(m.id)) newCount += 1;
+      }
+      messengerSeenIds = new Set(msgs.map((m) => m.id));
+
+      renderMessenger(msgs);
+
+      const newest = msgs.length ? fmtTime(msgs[msgs.length - 1].created_at) : "—";
+      const statusEl = $("messenger-status");
+      if (statusEl) {
+        const base = `메시지 ${msgs.length}건 · 최근 ${newest} · 동기화 ${fmtTime(new Date().toISOString())}`;
+        statusEl.textContent = newCount > 0 && !atBottom ? `새 메시지 ${newCount}건 · ${base}` : base;
+      }
+
+      if (forceScroll || !messengerHydrated || atBottom || newCount > 0) {
+        feed.scrollTop = feed.scrollHeight;
+      }
+      messengerHydrated = true;
+    } catch (e) {
+      const statusEl = $("messenger-status");
+      if (statusEl) statusEl.textContent = "사단 메신저 동기화 오류";
+    }
+  }
+
+  async function sendMessenger() {
+    const input = $("messenger-input");
+    const text = input.value.trim();
+    if (!text) {
+      input.focus();
+      return;
+    }
+    const sender = getMsgSender();
+    const mention = getMsgMention();
+    const btn = $("btn-send-messenger");
+    const hint = $("messenger-hint");
+    btn.disabled = true;
+    if (hint) hint.textContent = "전송 중…";
+    try {
+      await api("/api/messenger/send", {
+        method: "POST",
+        body: JSON.stringify({ sender, mention, text }),
+      });
+      input.value = "";
+      if (hint) hint.textContent = `${sender} → ${mention} 전송 완료`;
+      await loadMessenger(true);
+    } catch (e) {
+      if (hint) hint.textContent = `전송 실패: ${e.message || "알 수 없는 오류"}`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   function refreshAll() {
     loadDirectives();
     loadRoomFeed();
+    loadMessenger();
   }
 
   function getModeState() {
@@ -299,6 +488,7 @@
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       $("tab-" + btn.dataset.tab).classList.add("active");
+      if (btn.dataset.tab === "messenger") loadMessenger(true);
     });
   });
 
@@ -321,6 +511,39 @@
   $("btn-send-room").addEventListener("click", sendRoom);
   $("btn-refresh").addEventListener("click", refreshAll);
   $("btn-logout").addEventListener("click", () => logout(""));
+
+  // 사단 메신저
+  $("btn-messenger-refresh").addEventListener("click", () => loadMessenger(true));
+  $("btn-send-messenger").addEventListener("click", sendMessenger);
+  $("messenger-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      sendMessenger();
+    }
+  });
+  $("messenger-sender").addEventListener("change", (e) => {
+    sessionStorage.setItem(MSG_SENDER_KEY, e.target.value);
+    const hint = $("messenger-hint");
+    if (hint) hint.textContent = `${e.target.value} 이름으로 메시지를 남깁니다.`;
+  });
+  $("messenger-mention").addEventListener("change", (e) => {
+    sessionStorage.setItem(MSG_MENTION_KEY, e.target.value);
+  });
+
+  // 마지막으로 선택한 발신자/멘션 복원
+  (function restoreMessengerChoices() {
+    const savedSender = sessionStorage.getItem(MSG_SENDER_KEY);
+    if (savedSender) {
+      const sel = $("messenger-sender");
+      if ([...sel.options].some((o) => o.value === savedSender)) sel.value = savedSender;
+    }
+    const savedMention = sessionStorage.getItem(MSG_MENTION_KEY);
+    if (savedMention) {
+      const sel = $("messenger-mention");
+      if ([...sel.options].some((o) => o.value === savedMention)) sel.value = savedMention;
+    }
+  })();
+
   $("relay-login-form").addEventListener("submit", (e) => {
     e.preventDefault();
     loginWithRelayKey();

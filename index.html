@@ -46,6 +46,7 @@
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="directive" type="button">📋 비서실 지시</button>
       <button class="tab-btn" data-tab="room" type="button">💬 에이전트 채팅방</button>
+      <button class="tab-btn" data-tab="messenger" type="button">📡 사단 메신저</button>
     </nav>
 
     <!-- 탭 1: 비서실 지시 -->
@@ -109,6 +110,54 @@
           <textarea id="room-input" rows="2" placeholder="1회 질문을 입력하세요..."></textarea>
           <button id="btn-send-room" class="btn-primary" type="button">전송</button>
         </div>
+      </footer>
+    </main>
+
+    <!-- 탭 3: 사단 메신저 -->
+    <main id="tab-messenger" class="tab-panel">
+      <div class="room-toolbar">
+        <span id="messenger-status" class="muted">불러오는 중…</span>
+        <div class="toolbar-btns">
+          <button id="btn-messenger-refresh" class="btn-ghost btn-sm" type="button">새로고침</button>
+        </div>
+      </div>
+
+      <div id="messenger-feed" class="messenger-feed"></div>
+
+      <footer class="composer">
+        <div class="messenger-meta-row">
+          <label class="field" for="messenger-sender">
+            <span class="field-label">보내는 사람</span>
+            <select id="messenger-sender" class="msg-select">
+              <option value="버드" selected>버드</option>
+              <option value="정호">정호</option>
+              <option value="주원">주원</option>
+              <option value="쭤니">쭤니</option>
+              <option value="자두">자두</option>
+              <option value="뮤즈">뮤즈</option>
+              <option value="와뮤">와뮤</option>
+              <option value="키링">키링</option>
+            </select>
+          </label>
+          <label class="field" for="messenger-mention">
+            <span class="field-label">받는 대상(멘션)</span>
+            <select id="messenger-mention" class="msg-select">
+              <option value="전체" selected>전체</option>
+              <option value="자두">자두</option>
+              <option value="쭤니">쭤니</option>
+              <option value="뮤즈">뮤즈</option>
+              <option value="와뮤">와뮤</option>
+              <option value="키링">키링</option>
+              <option value="버드">버드</option>
+              <option value="정호">정호</option>
+            </select>
+          </label>
+        </div>
+        <div class="input-row">
+          <textarea id="messenger-input" rows="2" placeholder="사단 메신저에 남길 메시지를 입력하세요..."></textarea>
+          <button id="btn-send-messenger" class="btn-primary" type="button">전송</button>
+        </div>
+        <p id="messenger-hint" class="composer-hint">선택한 이름으로 사단 공용 릴레이에 메시지가 남습니다.</p>
       </footer>
     </main>
   </div>
